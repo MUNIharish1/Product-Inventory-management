@@ -1,0 +1,111 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inventory Products</title>
+  <style>
+    body { max-width: 850px; margin: 40px auto; padding: 0 18px; font: 16px Arial, sans-serif; color: #222; background: #f6f7f8; }
+    h1 { color: #193b57; }
+    section { background: white; border: 1px solid #ddd; border-radius: 8px; padding: 20px; margin: 18px 0; }
+    label { display: block; margin: 10px 0 4px; }
+    input { padding: 9px; border: 1px solid #bbb; border-radius: 5px; width: min(100%, 360px); }
+    button { margin-top: 14px; padding: 10px 15px; background: #1769aa; color: white; border: 0; border-radius: 5px; cursor: pointer; }
+    button:hover { background: #125487; }
+    table { border-collapse: collapse; width: 100%; margin-top: 12px; }
+    th, td { padding: 10px; border-bottom: 1px solid #e5e5e5; text-align: left; }
+    #message { min-height: 22px; color: #a22; }
+  </style>
+</head>
+<body>
+  <h1>Product Inventory</h1>
+  <section>
+    <h2>Add a product</h2>
+    <form id="productForm">
+      <input id="productId" type="hidden">
+      <label for="sku">SKU <small>(unique product code, for example SKU-100)</small></label><input id="sku" required>
+      <label for="name">Name</label><input id="name" required>
+      <label for="description">Description</label><input id="description">
+      <label for="price">Price</label><input id="price" type="number" min="0" step="0.01" required>
+      <label for="quantity">Quantity</label><input id="quantity" type="number" min="0" value="0" required>
+      <br><button id="saveButton" type="submit">Add product</button>
+      <button type="button" id="cancelButton" onclick="resetForm()" style="display:none;background:#687783">Cancel edit</button>
+    </form>
+    <p id="message"></p>
+  </section>
+  <section>
+    <h2>Products</h2>
+    <button type="button" onclick="loadProducts()">Refresh list</button>
+    <table><thead><tr><th>SKU</th><th>Name</th><th>Price</th><th>Quantity</th><th>Actions</th></tr></thead><tbody id="products"></tbody></table>
+  </section>
+  <script>
+    const message = document.querySelector('#message');
+    async function loadProducts() {
+      try {
+        const response = await fetch('/products');
+        if (!response.ok) throw new Error('Could not load products');
+        const products = await response.json();
+        document.querySelector('#products').innerHTML = products.map(p =>
+          `<tr><td>${p.sku}</td><td>${p.name}</td><td>$${Number(p.price).toFixed(2)}</td><td>${p.quantity}</td><td><button type="button" onclick="editProduct(${p.id})">Edit</button> <button type="button" onclick="deleteProduct(${p.id})" style="background:#b33">Delete</button></td></tr>`
+        ).join('');
+      } catch (error) { message.textContent = error.message + '. Check that the API and database are running.'; }
+    }
+    function resetForm() {
+      document.querySelector('#productForm').reset();
+      document.querySelector('#productId').value = '';
+      document.querySelector('#quantity').value = 0;
+      document.querySelector('#saveButton').textContent = 'Add product';
+      document.querySelector('#cancelButton').style.display = 'none';
+    }
+    async function editProduct(id) {
+      try {
+        const response = await fetch(`/products/${id}`);
+        if (!response.ok) throw new Error('Could not load product');
+        const p = await response.json();
+        document.querySelector('#productId').value = p.id;
+        document.querySelector('#sku').value = p.sku;
+        document.querySelector('#name').value = p.name;
+        document.querySelector('#description').value = p.description || '';
+        document.querySelector('#price').value = p.price;
+        document.querySelector('#quantity').value = p.quantity;
+        document.querySelector('#saveButton').textContent = 'Save changes';
+        document.querySelector('#cancelButton').style.display = 'inline-block';
+        document.querySelector('#sku').focus();
+      } catch (error) { message.style.color = '#a22'; message.textContent = error.message; }
+    }
+    async function deleteProduct(id) {
+      if (!confirm('Delete this product?')) return;
+      try {
+        const response = await fetch(`/products/${id}`, { method: 'DELETE' });
+        if (!response.ok) throw new Error('Could not delete product');
+        message.style.color = '#24723c';
+        message.textContent = 'Product deleted.';
+        loadProducts();
+      } catch (error) { message.style.color = '#a22'; message.textContent = error.message; }
+    }
+    document.querySelector('#productForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      const id = document.querySelector('#productId').value;
+      const product = {
+        sku: document.querySelector('#sku').value,
+        name: document.querySelector('#name').value,
+        description: document.querySelector('#description').value,
+        price: Number(document.querySelector('#price').value),
+        quantity: Number(document.querySelector('#quantity').value)
+      };
+      try {
+        const response = await fetch(id ? `/products/${id}` : '/products', { method: id ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(product) });
+        if (!response.ok) {
+          const error = await response.json().catch(() => ({}));
+          throw new Error(error.message || 'Could not add product');
+        }
+        resetForm();
+        message.style.color = '#24723c';
+        message.textContent = id ? 'Product updated.' : 'Product added.';
+        loadProducts();
+      } catch (error) { message.style.color = '#a22'; message.textContent = error.message; }
+    });
+    loadProducts();
+  </script>
+</body>
+</html>
